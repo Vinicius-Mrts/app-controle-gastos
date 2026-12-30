@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Controle de gastos</title>
+<meta name="claude:search" content="App de controle de gastos pessoais em português. Anote despesas por categoria, defina um limite mensal e veja quanto ainda resta. Funciona em tablet e celular, como uma caderneta financeira ou planilha de orçamento.">
+<style>
+:root{--bg:#eef2f7;--card:#fff;--ink:#16233b;--mute:#586780;--line:#ccd6e4;--acc:#1f4fd1;--on:#fff;--bad:#b4232f;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101827;--card:#1a2437;--ink:#e8eefa;--mute:#9dabc4;--line:#33415b;--acc:#8fadff;--on:#0e1a3a;--bad:#ff8f96;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#101827;--card:#1a2437;--ink:#e8eefa;--mute:#9dabc4;--line:#33415b;--acc:#8fadff;--on:#0e1a3a;--bad:#ff8f96;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:60rem;margin:auto;padding:1rem;display:grid;gap:1rem}
+@media(min-width:720px){main{grid-template-columns:1fr 1.3fr;align-items:start}header{grid-column:1/-1}}
+section,header{background:var(--card);border-radius:12px;padding:1.1rem}
+h1,h2{margin:0 0 .5rem;font-size:1.05rem}
+.total{font-size:clamp(2.2rem,8vw,3.5rem);font-weight:750;font-variant-numeric:tabular-nums;margin:0}
+.mute{color:var(--mute);margin:0}
+.bar{height:12px;background:var(--line);border-radius:9px;overflow:hidden;margin:.6rem 0}
+.bar i{display:block;height:100%;background:var(--acc)}
+.over{color:var(--bad)}.over i,i.over{background:var(--bad)}
+label{display:block;margin:.5rem 0 .2rem;color:var(--mute)}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.65rem;width:100%}
+button{cursor:pointer}
+.main{background:var(--acc);color:var(--on);border:0;margin-top:.8rem;font-weight:650}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:.6rem;padding:.55rem 0;border-bottom:1px solid var(--line)}
+.row span:first-child{min-width:0;overflow-wrap:anywhere}
+.row b{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
+.row button{width:auto;padding:.35rem .6rem}
+.full{grid-column:1/-1}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <label for="mes">Mês</label><input id="mes" type="month" style="max-width:14rem">
+ <p class="total" id="total"></p>
+ <div class="bar"><i id="fill"></i></div>
+ <p class="mute" id="resta" aria-live="polite"></p>
+</header>
+<section>
+ <h2>Novo gasto</h2>
+ <label for="valor">Valor (R$)</label><input id="valor" inputmode="decimal" placeholder="25,90">
+ <label for="desc">Descrição</label><input id="desc" placeholder="Almoço">
+ <label for="cat">Categoria</label>
+ <select id="cat"><option>Alimentação</option><option>Moradia</option><option>Transporte</option><option>Estudos</option><option>Lazer</option><option>Saúde</option><option>Outros</option></select>
+ <label for="data">Data</label><input id="data" type="date">
+ <button class="main" id="add">Adicionar gasto</button>
+ <p class="over" id="erro" role="alert"></p>
+ <label for="lim">Limite mensal (R$)</label><input id="lim" inputmode="decimal" placeholder="1500">
+</section>
+<section><h2>Por categoria</h2><div id="cats"></div></section>
+<section class="full"><h2>Lançamentos</h2><div id="lista"></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let d={g:[],lim:0};
+try{const s=JSON.parse(localStorage.getItem('gastos'));if(s&&Array.isArray(s.g))d=s}catch(e){}
+const brl=c=>(c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const num=t=>{t=t.trim().replace(/[R$\s]/g,'');if(t.includes(','))t=t.replace(/\./g,'').replace(',','.');else if(/^\d{1,3}(\.\d{3})+$/.test(t))t=t.replace(/\./g,'');return Math.round(Number(t)*100)};
+const hoje=new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+$('data').value=hoje;$('mes').value=hoje.slice(0,7);
+if(d.lim)$('lim').value=(d.lim/100).toString().replace('.',',');
+function save(){try{localStorage.setItem('gastos',JSON.stringify(d))}catch(e){$('erro').textContent='Não foi possível salvar neste navegador.'}}
+function el(tag,txt){const e=document.createElement(tag);e.textContent=txt;return e}
+function row(a,b){const r=el('div','');r.className='row';r.append(el('span',a),el('b',b));return r}
+function draw(){
+ const l=d.g.filter(x=>x.data.startsWith($('mes').value)).sort((a,b)=>b.data.localeCompare(a.data));
+ const t=l.reduce((s,x)=>s+x.v,0);
+ $('total').textContent=brl(t);
+ const over=d.lim&&t>d.lim;
+ $('fill').style.width=(d.lim?Math.min(100,t/d.lim*100):0)+'%';
+ $('fill').className=over?'over':'';
+ $('resta').className=over?'over':'mute';
+ $('resta').textContent=!d.lim?'Defina um limite mensal para ver quanto resta.':over?'Você passou '+brl(t-d.lim)+' do limite.':'Restam '+brl(d.lim-t)+' de '+brl(d.lim)+'.';
+ const c={};l.forEach(x=>c[x.cat]=(c[x.cat]||0)+x.v);
+ $('cats').replaceChildren(...Object.entries(c).sort((a,b)=>b[1]-a[1]).map(([k,v])=>{const w=el('div','');const b=el('div','');b.className='bar';const i=el('i','');i.style.width=v/t*100+'%';b.append(i);w.append(row(k,brl(v)),b);return w}));
+ $('lista').replaceChildren(...l.map(x=>{const r=row(x.desc+' ('+x.cat+', '+x.data.split('-').reverse().join('/')+')',brl(x.v));const b=el('button','Excluir');let ok=false;b.onclick=()=>{if(!ok){ok=true;b.textContent='Confirmar';b.className='over';return}d.g=d.g.filter(y=>y.id!==x.id);save();draw()};r.append(b);return r}));
+ if(!l.length){$('cats').append(el('p','Sem gastos neste mês.'));$('lista').append(el('p','Adicione o primeiro gasto no formulário acima.'))}
+}
+$('add').onclick=()=>{
+ const v=num($('valor').value),data=$('data').value;
+ if(!(v>0)||!data){$('erro').textContent='Informe um valor maior que zero e uma data.';return}
+ $('erro').textContent='';
+ d.g.push({id:Date.now()+Math.random(),v,data,cat:$('cat').value,desc:$('desc').value.trim()||$('cat').value});
+ $('mes').value=data.slice(0,7);$('valor').value=$('desc').value='';save();draw();
+};
+$('lim').onchange=()=>{const v=num($('lim').value);d.lim=v>0?v:0;save();draw()};
+$('mes').onchange=draw;
+draw();
+</script>
+</body>
+</html>
